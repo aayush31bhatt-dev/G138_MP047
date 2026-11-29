@@ -1,4 +1,9 @@
-"""FastAPI prediction service for MP047 (Indore used two-wheeler price)."""
+"""FastAPI service that serves resale price predictions for used two-wheelers in Indore (MP047).
+
+Endpoints:
+    GET  /health   - quick check that the service is up
+    POST /predict  - returns the predicted resale price in thousand INR
+"""
 
 from __future__ import annotations
 
@@ -59,6 +64,21 @@ class BikeFeatures(BaseModel):
     brand_tier: str = Field(..., description="Brand tier (budget, mid, premium)")
     city_zone: str = Field(..., description="Dealer city zone (North, South, Central)")
 
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "age_years": 5,
+                "km_driven": 30000,
+                "engine_cc": 150,
+                "owners": 1,
+                "service_records": 3,
+                "accidents": 0,
+                "brand_tier": "mid",
+                "city_zone": "North",
+            }
+        }
+    }
+
 
 class PredictionResponse(BaseModel):
     prediction: float
@@ -81,24 +101,28 @@ app = FastAPI(title="MP047 Used Two-Wheeler Price API", version="1.0.0")
 
 @app.get("/health")
 def health() -> dict[str, str]:
+    """Liveness check, also used by the Kubernetes readiness and liveness probes."""
     return {"status": "ok"}
 
 
 @app.post("/predict", response_model=PredictionResponse)
 def predict(features: BikeFeatures) -> PredictionResponse:
-    start = time.perf_counter()
+    """Clean the input the same way as training, then return the model's price estimate."""
+    started_at = time.perf_counter()
     params = get_params()
     model = get_model()
 
+    # Turn the request into a one-row table, as the model expects
     row = pd.DataFrame([features.model_dump()])
     row["brand_tier"] = normalize_brand_tier(
         row["brand_tier"], params["data"].get("brand_aliases")
     )
     row["city_zone"] = row["city_zone"].astype(str).str.strip()
 
-    raw_pred = float(model.predict(row)[0])
-    prediction = round(max(0.0, raw_pred), 2)
-    latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+    raw_prediction = float(model.predict(row)[0])
+    # A price can't be negative, so clamp at 0 and round to 2 decimals
+    prediction = round(max(0.0, raw_prediction), 2)
+    latency_ms = round((time.perf_counter() - started_at) * 1000.0, 2)
 
     logger.info(
         "prediction_served",
