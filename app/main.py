@@ -65,8 +65,13 @@ class PredictionResponse(BaseModel):
 
 
 @lru_cache(maxsize=1)
+def get_params() -> dict[str, Any]:
+    return load_params()
+
+
+@lru_cache(maxsize=1)
 def get_model():
-    params = load_params()
+    params = get_params()
     model_path = Path(params["paths"]["model_path"])
     return joblib.load(model_path)
 
@@ -82,10 +87,13 @@ def health() -> dict[str, str]:
 @app.post("/predict", response_model=PredictionResponse)
 def predict(features: BikeFeatures) -> PredictionResponse:
     start = time.perf_counter()
+    params = get_params()
     model = get_model()
 
     row = pd.DataFrame([features.model_dump()])
-    row["brand_tier"] = normalize_brand_tier(row["brand_tier"])
+    row["brand_tier"] = normalize_brand_tier(
+        row["brand_tier"], params["data"].get("brand_aliases")
+    )
     row["city_zone"] = row["city_zone"].astype(str).str.strip()
 
     raw_pred = float(model.predict(row)[0])
@@ -97,7 +105,7 @@ def predict(features: BikeFeatures) -> PredictionResponse:
         extra={
             "event": "predict",
             "prediction": prediction,
-            "latency__ms": latency_ms,
+            "latency_ms": latency_ms,
         },
     )
     return PredictionResponse(prediction=prediction)
