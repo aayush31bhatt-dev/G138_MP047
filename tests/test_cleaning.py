@@ -11,6 +11,8 @@ from src.bike_price.data_audit import (
     check_leaking_column,
     check_sentinel_value,
     check_spelling_variants,
+    check_stuck_sensor,
+    check_target_typos,
     check_unit_mixup,
 )
 
@@ -142,3 +144,63 @@ def test_audit_helpers_on_synthetic_data():
         "column": "brand_tier",
         "true_levels": 3,
     }
+
+
+def test_stuck_sensor_and_target_typos_checks():
+    dates = [f"2026-02-{day:02d}" for day in range(1, 26)]
+    df = pd.DataFrame(
+        {
+            "record_id": [f"R{i:02d}" for i in range(25)],
+            "date": dates,
+            "owners": [1 if i < 20 else (i % 3) + 1 for i in range(25)],
+            "resale_thousand_rs": [50.0 + i for i in range(23)] + [600.0, 750.0],
+        }
+    )
+
+    stuck = check_stuck_sensor(df, ["owners"], min_run_length=20)
+    assert stuck == {
+        "present": True,
+        "column": "owners",
+        "start_date": "2026-02-01",
+        "end_date": "2026-02-20",
+    }
+
+    typos = check_target_typos(df, "resale_thousand_rs")
+    assert typos == {"present": True, "count": 2}
+
+    clean_targets = df.copy()
+    clean_targets["resale_thousand_rs"] = [50.0 + i for i in range(25)]
+    assert check_target_typos(clean_targets, "resale_thousand_rs") == {
+        "present": False,
+        "count": None,
+    }
+
+
+def test_clean_dataframe_inference_mode_preserves_rows_and_strips_zone():
+    params = _sample_params()
+    df = pd.DataFrame(
+        [
+            {
+                "record_id": "H1",
+                "date": "2026-02-15",
+                "age_years": 3.0,
+                "km_driven": 18.5,
+                "engine_cc": 125,
+                "owners": 1,
+                "service_records": -1,
+                "accidents": 0,
+                "brand_tier": "MID.",
+                "city_zone": " South ",
+            }
+        ]
+    )
+
+    cleaned, used_median = clean_dataframe(
+        df, params, service_median=5.0, is_training=False
+    )
+    assert len(cleaned) == 1
+    assert used_median == 5.0
+    assert cleaned.loc[0, "city_zone"] == "South"
+    assert cleaned.loc[0, "km_driven"] == 18500.0
+    assert cleaned.loc[0, "service_records"] == 5.0
+    assert cleaned.loc[0, "brand_tier"] == "mid"

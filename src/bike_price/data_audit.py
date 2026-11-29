@@ -38,7 +38,7 @@ def check_unit_mixup(
         if len(means) < 2:
             continue
         overall_med = means.median()
-        if overall_med == 0:
+        if overall_med <= 0:
             continue
         for zone, zone_mean in means.items():
             ratio = zone_mean / overall_med
@@ -166,6 +166,11 @@ def run_audit(
     }
 
 
+def format_audit_summary(issues: dict[str, dict[str, Any]]) -> str:
+    """Format the 7 data-audit results into readable lines."""
+    return "\n".join(f"{name}: {detail}" for name, detail in issues.items())
+
+
 def main() -> None:
     params = load_params()
     train_df = pd.read_csv(params["paths"]["raw_train"])
@@ -173,8 +178,7 @@ def main() -> None:
     holdout_df = pd.read_csv(params["paths"]["holdout_features"])
 
     issues = run_audit(train_df, later_df, holdout_df, params)
-    for name, detail in issues.items():
-        print(f"{name}: {detail}")
+    print(format_audit_summary(issues))
 
 
 if __name__ == "__main__":

@@ -35,6 +35,9 @@ def clean_dataframe(
     if leaking_col in cleaned.columns:
         cleaned = cleaned.drop(columns=[leaking_col])
 
+    # Normalize city_zone whitespace before unit check
+    cleaned["city_zone"] = cleaned["city_zone"].astype(str).str.strip()
+
     # Fix unit mixup where South recorded km_driven in thousand km (factor 0.001)
     unit_cfg = data_cfg["unit_fix"]
     unit_col = unit_cfg["column"]
