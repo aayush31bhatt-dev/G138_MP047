@@ -87,3 +87,26 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 docker build -t mp047-api:1.0 .
 docker run -p 8000:8000 mp047-api:1.0
 ```
+
+## Key Findings & Pipeline Summary
+
+- **Data quality audit (`reports/findings.yaml`):**
+  - `leaking_column`: `final_price_from_rc_transfer` dropped before training/inference
+  - `unit_mixup`: `km_driven` for `South` recorded in thousand km (`factor: 0.001`), rescaled to km
+  - `sentinel_value`: `service_records == -1` (44 rows) imputed with training median
+  - `stuck_sensor`: `owners` stuck from `2026-02-10` to `2026-02-23`, excluded from training
+  - `spelling_variants`: `brand_tier` standardized to 3 canonical tiers (`budget`, `mid`, `premium`)
+  - `duplicate_rows` & `target_typos`: not present
+- **MLflow & monitoring:**
+  - Experiment `mp047-used-bike-price` and registered model `mp047-bike-price-model` in `mlflow.db`
+  - Most drifted numeric feature between cleaned `train.csv` and `later.csv`: `age_years` (`PSI = 5.4985`)
+  - Worst-served `city_zone` for v1 on `later.csv`: `North` (`MAE = 16.5066`)
+  - Retrained v2 reduced check MAE from `13.5703` to `8.3870` (over 8% threshold) -> promoted as `@champion` (version 2)
+
+## API & Kubernetes Specification
+
+- `GET /health`: returns `{"status": "ok"}`
+- `POST /predict`: accepts `age_years`, `km_driven`, `engine_cc`, `owners`, `service_records`, `accidents`, `brand_tier`, `city_zone`
+  - Rejects `age_years > 30` and `engine_cc < 50` with HTTP `422` via Pydantic `Field` constraints
+  - Emits single-line JSON logs to `stdout` (`event`, `prediction`, `latency_ms`)
+- Kubernetes (`k8s/`): Deployment `mp047-api` (`replicas: 2`, image `mp047-api:1.0`, port `8000`, readiness & liveness probes on `/health`) exposed via Service `mp047-svc` (`80 -> 8000`)
