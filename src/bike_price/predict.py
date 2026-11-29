@@ -30,6 +30,7 @@ def generate_holdout_predictions() -> Path:
     features["brand_tier"] = normalize_brand_tier(
         features["brand_tier"], data_cfg.get("brand_aliases")
     )
+    features["city_zone"] = features["city_zone"].astype(str).str.strip()
 
     preds = np.clip(model.predict(features), 0.0, None)
     out_df = pd.DataFrame(

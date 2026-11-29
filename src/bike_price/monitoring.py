@@ -21,6 +21,13 @@ from src.bike_price.train import build_pipeline
 
 def compute_psi(expected: np.ndarray, actual: np.ndarray, bins: int = 10) -> float:
     """Compute Population Stability Index using quantile bins on expected values."""
+    expected = np.asarray(expected, dtype=float)
+    actual = np.asarray(actual, dtype=float)
+    expected = expected[~np.isnan(expected)]
+    actual = actual[~np.isnan(actual)]
+    if len(expected) == 0 or len(actual) == 0:
+        return 0.0
+
     eps = 1e-6
     quantiles = np.linspace(0.0, 1.0, bins + 1)
     edges = np.unique(np.quantile(expected, quantiles))
